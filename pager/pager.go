@@ -11,6 +11,7 @@
 package pager
 
 import (
+	"encoding/binary"
 	"errors"
 	"os"
 )
@@ -44,7 +45,33 @@ type Pager struct {
 //   - そうでなければ page 0 を読み、先頭4バイト（little endian）から numPages を復元する
 //   - ヒント: encoding/binary.LittleEndian
 func Open(path string) (*Pager, error) {
-	panic("TODO(M1): implement Open")
+	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o644)
+	if err != nil {
+		return nil, err
+	}
+
+	info, err := file.Stat()
+	if err != nil {
+		file.Close()
+		return nil, err
+	}
+
+	if info.Size() == 0 {
+		// 新規: メタページ（page 0）だけを持つ状態にする。
+		meta := make([]byte, PageSize)
+		binary.LittleEndian.PutUint32(meta[0:4], 1) // numPages = 1（メタページ自身）
+		if _, err := file.WriteAt(meta, 0); err != nil {
+			file.Close()
+			return nil, err
+		}
+		if err := file.Sync(); err != nil {
+			file.Close()
+			return nil, err
+		}
+		return &Pager{file: file, numPages: 1}, nil
+	}
+
+	panic("TODO(M1): implement Open (残り: ④既存ファイルの復元)")
 }
 
 // NumPages はメタページを含む総ページ数を返す。
@@ -89,5 +116,5 @@ func (p *Pager) Sync() error {
 //
 // TODO(M1)
 func (p *Pager) Close() error {
-	panic("TODO(M1): implement Close")
+	return p.file.Close() // 仮実装: メタページの書き戻しと Sync は後で
 }
